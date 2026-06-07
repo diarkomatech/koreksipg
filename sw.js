@@ -1,5 +1,5 @@
 /* KoreksiPG Service Worker — offline cache (cache-first) */
-const CACHE = 'koreksipg-v1';
+const CACHE = 'koreksipg-v2';
 const ASSETS = [
   './',
   'index.html',

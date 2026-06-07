@@ -63,6 +63,19 @@
         <input id="tplFile" type="file" accept=".json" style="display:none" onchange="loadTpl(event)">
         <div id="tplInfo" style="margin-top:12px"></div>
       </div>
+      <div class="card">
+        <h3>Kunci Jawaban <span class="muted" style="font-size:13px;font-weight:400">(untuk auto-nilai saat scan — opsional)</span></h3>
+        <div id="keyStatus" class="help" style="margin-bottom:8px"></div>
+        <button class="btn sm" onclick="reloadKey()">↻ Muat kunci dari KoreksiPG</button>
+        <button class="btn sm ghost" onclick="toggleKeyManual()">✎ Isi kunci manual</button>
+        <div id="keyManual" style="display:none;margin-top:10px">
+          <div class="grid3">
+            <div><label class="fl">Paket</label><input id="km_paket" value="A"></div>
+            <div style="grid-column:span 2"><label class="fl">Kunci (huruf, mis. BCADE...)</label><input id="km_key" placeholder="ketik kunci jawaban"></div>
+          </div>
+          <button class="btn sm" onclick="setKeyManual()">Simpan kunci paket ini</button>
+        </div>
+      </div>
     </section>
 
     <!-- SCAN -->
@@ -102,7 +115,20 @@
 const LETTERS=['A','B','C','D','E','F'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-let TPL=null, IMG=null, IMGW=0, IMGH=0, taps=[], tapDrag=null, RESULT=null, SHEETS=[], camStream=null;
+let TPL=null, IMG=null, IMGW=0, IMGH=0, taps=[], tapDrag=null, RESULT=null, SHEETS=[], camStream=null, SCANKEY=null;
+
+/* ---------- Kunci jawaban (auto-nilai) ---------- */
+function loadKeyFromApp(){ try{ const s=localStorage.getItem('koreksipg_v1'); if(s){ const st=JSON.parse(s); if(st&&st.test&&st.test.keys){ const keys={}; let any=false; for(const p in st.test.keys){ const arr=(st.test.keys[p]||[]).map(c=>/[A-F]/.test(c)?c:''); keys[p]=arr; if(arr.some(Boolean))any=true; } if(any){ SCANKEY={keys, qcount:st.test.qcount||0, opts:st.test.opts||5, kkm:st.test.kkm||0, maxscore:st.test.maxscore||100}; return true; } } } }catch(e){} return false; }
+function reloadKey(){ if(loadKeyFromApp()){ renderKeyStatus(); if(RESULT)renderReview(); } else { document.getElementById('keyStatus').innerHTML='<span class="warn">Belum ada kunci di app KoreksiPG. Buka app utama → Koreksi → isi Kunci, lalu klik Muat lagi. Atau isi manual di bawah.</span>'; } }
+function toggleKeyManual(){ const m=document.getElementById('keyManual'); m.style.display=m.style.display==='none'?'block':'none'; }
+function setKeyManual(){ const p=(document.getElementById('km_paket').value||'A').toUpperCase(); const raw=(document.getElementById('km_key').value||'').toUpperCase().replace(/[^A-F]/g,''); if(!raw){alert('Kunci kosong.');return;} if(!SCANKEY)SCANKEY={keys:{},qcount:raw.length,opts:5,kkm:0,maxscore:100}; SCANKEY.keys[p]=raw.split(''); if(!SCANKEY.qcount)SCANKEY.qcount=raw.length; renderKeyStatus(); if(RESULT)renderReview(); document.getElementById('km_key').value=''; alert('Kunci Paket '+p+' disimpan ('+raw.length+' soal).'); }
+function renderKeyStatus(){ const el=document.getElementById('keyStatus'); if(!el)return; if(!SCANKEY||!Object.keys(SCANKEY.keys).length){ el.innerHTML='Belum ada kunci — auto-nilai mati (scanner tetap baca jawaban). Klik "Muat kunci dari KoreksiPG" atau isi manual.'; return; } el.innerHTML='✓ Kunci dimuat: '+Object.keys(SCANKEY.keys).map(p=>'Paket '+p+' ('+(SCANKEY.keys[p]||[]).filter(Boolean).length+' soal)').join(', ')+'. <b class="good">Auto-nilai aktif.</b>'; }
+function curKey(paket){ if(!SCANKEY)return null; return SCANKEY.keys[paket]||SCANKEY.keys[Object.keys(SCANKEY.keys)[0]]||null; }
+function scoreVsKey(){ if(!SCANKEY||!RESULT)return null; const key=curKey(RESULT.meta.paket); if(!key)return null;
+  const qs=Object.keys(RESULT.answers).map(Number).sort((a,b)=>a-b); let benar=0,salah=0,kosong=0; const per={};
+  qs.forEach(q=>{ const a=RESULT.answers[q]||''; const k=key[q-1]||''; if(!a){kosong++;per[q]='kosong';} else if(k&&a===k){benar++;per[q]='benar';} else {salah++;per[q]='salah';} });
+  const total=qs.length, nilai=Math.round(benar/(total||1)*(SCANKEY.maxscore||100));
+  return {benar,salah,kosong,nilai,per,lulus:nilai>=(SCANKEY.kkm||0)}; }
 
 function goS(s){ document.querySelectorAll('.steptab').forEach(t=>t.classList.toggle('active',t.dataset.s===s));
   document.querySelectorAll('.screen').forEach(p=>p.classList.toggle('active',p.dataset.scr===s));
@@ -231,14 +257,20 @@ function renderReview(){
   const qs=Object.keys(RESULT.answers).map(Number).sort((a,b)=>a-b); const opts=(TPL.config&&TPL.config.options)||[...new Set(TPL.answers.map(a=>a.opt))];
   const flagged=qs.filter(q=>RESULT.flags[q]!=='OK');
   const total=RESULT.total||qs.length; const short=qs.length<total;
-  let chips=qs.map(q=>{const st=RESULT.flags[q],ans=RESULT.answers[q]||'-'; const fl=st!=='OK'; return `<span class="qchip ${fl?'flag':'ok'}" onclick="editQ(${q})">${q}.<b>${ans}</b>${st!=='OK'?' <span class="warn">'+st+'</span>':''}</span>`;}).join('');
+  const sk=scoreVsKey();
+  let chips=qs.map(q=>{const st=RESULT.flags[q],ans=RESULT.answers[q]||'-'; const fl=st!=='OK';
+    const c=sk?sk.per[q]:null; const mark=c==='benar'?' <span class="good">✓</span>':c==='salah'?' <span class="err">✗</span>':'';
+    return `<span class="qchip ${fl?'flag':'ok'}" onclick="editQ(${q})">${q}.<b>${ans}</b>${mark}${st!=='OK'?' <span class="warn">'+st+'</span>':''}</span>`;}).join('');
+  const scoreCard = sk? `<div class="note ${sk.lulus?'ok':'bad'}" style="margin-bottom:6px;font-size:16px">📊 Nilai: <b>${sk.nilai}</b> &nbsp;·&nbsp; Benar <b>${sk.benar}</b> · Salah ${sk.salah} · Kosong ${sk.kosong} &nbsp;·&nbsp; ${sk.lulus?'<b>LULUS</b>':'Remed'} <span class="muted" style="font-size:12px">(Paket ${esc(RESULT.meta.paket||'A')})</span></div>`
+    : `<div class="note" style="margin-bottom:6px">ℹ️ Kunci belum dimuat → auto-nilai mati. Muat kunci di Langkah 1 untuk lihat benar/salah + nilai. (Jawaban tetap terbaca & bisa diexport.)</div>`;
   box.innerHTML=`<div class="card">
+    ${scoreCard}
     <div class="note ${short?'bad':'ok'}" style="margin-bottom:6px">Terbaca <b>${qs.length}/${total}</b> soal.${short?' ⚠ Sebagian soal tak terbaca — periksa foto/marker.':''}</div>
     <div class="note ${flagged.length?'':'ok'}">${flagged.length? '⚠ <b>'+flagged.length+' soal perlu dicek</b> (kosong/ganda/ragu) — klik untuk perbaiki. Ambang Otsu='+RESULT.T.toFixed(2) : '✓ Semua terbaca jelas. Tetap cek sekilas, ya.'}</div>
     <div class="grid3">
       <div><label class="fl">Nama</label><input id="rv_name" value="${esc(RESULT.meta.name||'')}" oninput="RESULT.meta.name=this.value"></div>
       <div><label class="fl">No. Peserta</label><input id="rv_id" value="${esc(RESULT.meta.id||'')}" oninput="RESULT.meta.id=this.value"></div>
-      <div><label class="fl">Paket</label><input id="rv_paket" value="${esc(RESULT.meta.paket||'A')}" oninput="RESULT.meta.paket=this.value"></div>
+      <div><label class="fl">Paket</label><input id="rv_paket" value="${esc(RESULT.meta.paket||'A')}" oninput="RESULT.meta.paket=this.value" onchange="RESULT.meta.paket=this.value.toUpperCase();renderReview()"></div>
     </div>
     <div style="margin:10px 0">${chips}</div>
     <div id="qedit"></div>
@@ -253,7 +285,9 @@ function editQ(q){ const opts=(TPL.config&&TPL.config.options)||[...new Set(TPL.
 function setQ(q,o){ RESULT.answers[q]=o; RESULT.flags[q]='OK'; renderReview(); editQ(q); }
 
 function saveSheet(){ if(!RESULT)return; const qs=Object.keys(RESULT.answers).map(Number).sort((a,b)=>a-b);
-  SHEETS.push({name:RESULT.meta.name||'',id:RESULT.meta.id||'',paket:(RESULT.meta.paket||'A').toUpperCase(),answers:qs.map(q=>RESULT.answers[q]||'-').join('')});
+  const sk=scoreVsKey();
+  SHEETS.push({name:RESULT.meta.name||'',id:RESULT.meta.id||'',paket:(RESULT.meta.paket||'A').toUpperCase(),answers:qs.map(q=>RESULT.answers[q]||'-').join(''),
+    benar: sk?sk.benar:'', nilai: sk?sk.nilai:''});
   saveSheets(); RESULT=null; taps=[]; IMG=null;
   document.getElementById('stage').innerHTML=''; document.getElementById('scanActions').style.display='none'; document.getElementById('tapHelp').style.display='none';
   renderList(); alert('Tersimpan. Total: '+SHEETS.length+' lembar.'); goS('scan'); }
@@ -261,8 +295,8 @@ function saveSheet(){ if(!RESULT)return; const qs=Object.keys(RESULT.answers).ma
 /* ---------- List / Export ---------- */
 function renderList(){ document.getElementById('cnt').textContent=SHEETS.length; const t=document.getElementById('listTable');
   if(document.querySelector('.screen[data-scr="list"]').classList.contains('active') && RESULT) renderReview();
-  let h='<thead><tr><th>#</th><th>Nama</th><th>No.Peserta</th><th>Paket</th><th>Jawaban</th><th></th></tr></thead><tbody>';
-  SHEETS.forEach((s,i)=>{h+=`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.id)}</td><td>${esc(s.paket)}</td><td class="mono" style="word-break:break-all">${esc(s.answers)}</td><td><button class="btn sm danger" onclick="delSheet(${i})">×</button></td></tr>`;});
+  let h='<thead><tr><th>#</th><th>Nama</th><th>No.Peserta</th><th>Paket</th><th>Benar</th><th>Nilai</th><th>Jawaban</th><th></th></tr></thead><tbody>';
+  SHEETS.forEach((s,i)=>{h+=`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.id)}</td><td>${esc(s.paket)}</td><td class="num">${s.benar??'-'}</td><td class="num"><b>${s.nilai??'-'}</b></td><td class="mono" style="word-break:break-all">${esc(s.answers)}</td><td><button class="btn sm danger" onclick="delSheet(${i})">×</button></td></tr>`;});
   h+='</tbody>'; t.innerHTML=h;
 }
 function delSheet(i){ SHEETS.splice(i,1); saveSheets(); renderList(); }
@@ -270,13 +304,13 @@ function clearList(){ if(SHEETS.length&&!confirm('Kosongkan daftar?'))return; SH
 function loadSheets(){ try{const s=localStorage.getItem('koreksipg_scan'); if(s)SHEETS=JSON.parse(s)||[];}catch(e){} }
 function saveSheets(){ try{localStorage.setItem('koreksipg_scan',JSON.stringify(SHEETS));}catch(e){} }
 function undoTap(){ if(taps.length){taps.pop(); RESULT=null; drawOverlay(); updTapHelp();} }
-function exportCsv(){ if(!SHEETS.length){alert('Belum ada lembar.');return;} const rows=[['nama','no_peserta','paket','jawaban']];
-  SHEETS.forEach(s=>rows.push([s.name,s.id,s.paket,s.answers]));
+function exportCsv(){ if(!SHEETS.length){alert('Belum ada lembar.');return;} const rows=[['nama','no_peserta','paket','jawaban','benar','nilai']];
+  SHEETS.forEach(s=>rows.push([s.name,s.id,s.paket,s.answers,s.benar??'',s.nilai??'']));
   const csv='﻿'+rows.map(r=>r.map(v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\n');
   const b=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='KoreksiPG-scan.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 
 window.addEventListener('beforeunload',e=>{ if(SHEETS.length){ e.preventDefault(); e.returnValue=''; } });
-loadSheets(); renderList();
+loadSheets(); renderList(); loadKeyFromApp(); renderKeyStatus();
 if('serviceWorker' in navigator && location.protocol==='https:' && !window.Capacitor){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 
 /* expose untuk test */
