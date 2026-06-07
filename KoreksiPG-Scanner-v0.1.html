@@ -46,7 +46,7 @@
 </style>
 </head>
 <body>
-  <div class="topbar"><div class="brand">KoreksiPG · Scanner OMR<span class="pill">v0.2</span></div><div style="flex:1"></div><button class="btn sm ghost" onclick="location.href='KoreksiPG-v1.0.html'">🏠 Beranda</button></div>
+  <div class="topbar"><div class="brand">KoreksiPG · Scanner OMR<span class="pill">v0.3</span></div><div style="flex:1"></div><button class="btn sm ghost" onclick="location.href='KoreksiPG-v1.0.html'">🏠 Beranda</button></div>
   <div class="wrap">
     <div class="steptabs">
       <div class="steptab active" data-s="tpl" onclick="goS('tpl')"><span class="n">1</span>Template</div>
@@ -92,8 +92,9 @@
       <div id="tapHelp" class="note info-blue" style="display:none"></div>
       <div class="card" style="padding:8px"><div id="stage" class="stagewrap"></div></div>
       <div id="scanActions" style="display:none">
+        <button class="btn sm" onclick="redetect()">🔍 Deteksi marker otomatis</button>
         <button class="btn sm ghost" onclick="undoTap()">↶ Hapus titik terakhir</button>
-        <button class="btn sm ghost" onclick="resetTaps()">↺ Ulangi semua</button>
+        <button class="btn sm ghost" onclick="resetTaps()">↺ Ketuk manual</button>
         <button class="btn green big" id="procBtn" onclick="processSheet()" disabled>⚙️ Proses &amp; Baca Jawaban</button>
       </div>
     </section>
@@ -115,7 +116,7 @@
 const LETTERS=['A','B','C','D','E','F'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-let TPL=null, IMG=null, IMGW=0, IMGH=0, taps=[], tapDrag=null, RESULT=null, SHEETS=[], camStream=null, SCANKEY=null;
+let TPL=null, IMG=null, IMGW=0, IMGH=0, taps=[], tapDrag=null, RESULT=null, SHEETS=[], camStream=null, SCANKEY=null, autoDetected=false;
 
 /* ---------- Kunci jawaban (auto-nilai) ---------- */
 function loadKeyFromApp(){ try{ const s=localStorage.getItem('koreksipg_v1'); if(s){ const st=JSON.parse(s); if(st&&st.test&&st.test.keys){ const keys={}; let any=false; for(const p in st.test.keys){ const arr=(st.test.keys[p]||[]).map(c=>/[A-F]/.test(c)?c:''); keys[p]=arr; if(arr.some(Boolean))any=true; } if(any){ SCANKEY={keys, qcount:st.test.qcount||0, opts:st.test.opts||5, kkm:st.test.kkm||0, maxscore:st.test.maxscore||100}; return true; } } } }catch(e){} return false; }
@@ -161,7 +162,7 @@ function loadPhoto(ev){ const f=ev.target.files[0]; if(!f)return; const r=new Fi
 function setImage(src){ const im=new Image(); im.onload=()=>{ // downscale ke maxDim 1600
     const maxD=1600; let w=im.naturalWidth,h=im.naturalHeight; const sc=Math.min(1,maxD/Math.max(w,h)); w=Math.round(w*sc); h=Math.round(h*sc);
     const c=document.createElement('canvas'); c.width=w;c.height=h; c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,w,h);
-    IMG=c; IMGW=w; IMGH=h; taps=[]; RESULT=null; buildStage(); document.getElementById('scanActions').style.display='block'; updTapHelp();
+    IMG=c; IMGW=w; IMGH=h; taps=[]; RESULT=null; buildStage(); document.getElementById('scanActions').style.display='block'; autoDetected=autoDetect(); updTapHelp();
   }; im.src=src; }
 async function startCam(){ try{ stopCam(); camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}});
     const v=document.createElement('video'); v.autoplay=true;v.playsInline=true;v.srcObject=camStream; v.style.width='100%';
@@ -170,17 +171,65 @@ async function startCam(){ try{ stopCam(); camStream=await navigator.mediaDevice
 function snap(){ const v=window._vid; if(!v)return; const c=document.createElement('canvas'); c.width=v.videoWidth;c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0); setImage(c.toDataURL('image/jpeg',0.92)); document.getElementById('snapBtn').style.display='none'; stopCam(); }
 function stopCam(){ if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;} }
 
+/* ---------- Auto-deteksi 4 marker (v0.3) — TEMPLATE-AWARE + safe-fail ---------- */
+function otsu256(hist,total){ let sum=0; for(let i=0;i<256;i++)sum+=i*hist[i]; let sb=0,wb=0,max=-1,bMB=0,bMF=128;
+  for(let i=0;i<256;i++){ wb+=hist[i]; if(!wb)continue; const wf=total-wb; if(!wf)break; sb+=i*hist[i]; const mb=sb/wb,mf=(sum-sb)/wf; const b=wb*wf*(mb-mf)*(mb-mf); if(b>max){max=b;bMB=mb;bMF=mf;} }
+  return (bMB+bMF)/2; }  // titik tengah antar-kelas (stabil; hindari thr=tepi pada gambar bimodal bersih)
+// cari 1 marker (kotak solid) DI SEKITAR posisi harapan (ex,ey) px; Otsu LOKAL per-region; refine centroid; null bila tak yakin
+function findMarkerNear(gray,W,H,ex,ey,mPx){
+  const rad=Math.max(Math.round(mPx*2.2), Math.round(0.10*Math.max(W,H)));
+  const rx0=Math.max(0,Math.round(ex-rad)),ry0=Math.max(0,Math.round(ey-rad)),rx1=Math.min(W-1,Math.round(ex+rad)),ry1=Math.min(H-1,Math.round(ey+rad));
+  const rw=rx1-rx0+1, rh=ry1-ry0+1; if(rw<6||rh<6)return null;
+  const hist=new Array(256).fill(0); for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++)hist[gray[y*W+x]]++;
+  const thr=otsu256(hist,rw*rh);
+  const sw=rw+1; const I=new Float64Array(sw*(rh+1)),IX=new Float64Array(sw*(rh+1)),IY=new Float64Array(sw*(rh+1));
+  for(let yy=0;yy<rh;yy++){ let rs=0,rxs=0,rys=0; const off=(yy+1)*sw,offp=yy*sw;
+    for(let xx=0;xx<rw;xx++){ const dk=gray[(ry0+yy)*W+(rx0+xx)]<thr?1:0; rs+=dk; rxs+=dk*xx; rys+=dk*yy; const k=off+xx+1; I[k]=I[offp+xx+1]+rs; IX[k]=IX[offp+xx+1]+rxs; IY[k]=IY[offp+xx+1]+rys; } }
+  const R=(S,a,b,c,d)=>S[(d+1)*sw+(c+1)]-S[b*sw+(c+1)]-S[(d+1)*sw+a]+S[b*sw+a];
+  const exl=ex-rx0, eyl=ey-ry0; let bs=null;
+  for(const fct of [0.7,0.85,1.0,1.2]){ const w=Math.max(4,Math.round(mPx*fct)); if(w>=rw||w>=rh)continue; const step=Math.max(2,Math.round(w*0.35));
+    for(let yy=0;yy+w<=rh;yy+=step)for(let xx=0;xx+w<=rw;xx+=step){ const s=R(I,xx,yy,xx+w-1,yy+w-1); if(s<=0)continue; const fill=s/(w*w);
+      if(fill>0.6){ const cx=R(IX,xx,yy,xx+w-1,yy+w-1)/s, cy=R(IY,xx,yy,xx+w-1,yy+w-1)/s; const dist=Math.hypot(cx-exl,cy-eyl); const score=fill-0.5*(dist/rad);   // utamakan solid & dekat harapan
+        if(!bs||score>bs.score) bs={score,fill,cx,cy,w}; } } }
+  if(!bs)return null;
+  const hwb=Math.max(3,Math.round(bs.w*0.75)); const a=Math.max(0,Math.round(bs.cx-hwb)),b=Math.max(0,Math.round(bs.cy-hwb)),c=Math.min(rw-1,Math.round(bs.cx+hwb)),d=Math.min(rh-1,Math.round(bs.cy+hwb));
+  const s2=R(I,a,b,c,d); if(s2>0){ bs.cx=R(IX,a,b,c,d)/s2; bs.cy=R(IY,a,b,c,d)/s2; }
+  return {x:bs.cx+rx0, y:bs.cy+ry0, fill:bs.fill};
+}
+// expPx = array posisi harapan [x,y] px (urut marker.order); mPx = ukuran marker px. Return array titik px atau null (safe-fail)
+function detectMarkersCore(gray,W,H,expPx,mPx){
+  const pts=expPx.map(e=>findMarkerNear(gray,W,H,e[0],e[1],mPx));
+  if(pts.some(p=>!p)) return null;                                  // ada pojok tak ketemu → gagal
+  const tol=0.12*Math.max(W,H);
+  for(let i=0;i<pts.length;i++){ if(Math.hypot(pts[i].x-expPx[i][0],pts[i].y-expPx[i][1])>tol) return null; }   // meleset dari harapan → gagal (rotasi/keliru)
+  return pts;
+}
+function detectMarkers(){ if(!IMG||!TPL||!TPL.marker||!TPL.marker.pageMM||TPL.marker.pageMM.length<4)return null;
+  const wmm=(TPL.meta&&TPL.meta.wmm)||215, hmm=(TPL.meta&&TPL.meta.hmm)||330;
+  const maxD=720; const sc=Math.min(1,maxD/Math.max(IMGW,IMGH)); const W=Math.max(8,Math.round(IMGW*sc)),H=Math.max(8,Math.round(IMGH*sc));
+  const cv=document.createElement('canvas'); cv.width=W;cv.height=H; const cx=cv.getContext('2d',{willReadFrequently:true}); cx.drawImage(IMG,0,0,W,H);
+  const d=cx.getImageData(0,0,W,H).data; const gray=new Uint8Array(W*H);
+  for(let i=0,p=0;i<gray.length;i++,p+=4)gray[i]=(d[p]*0.299+d[p+1]*0.587+d[p+2]*0.114)|0;
+  const expPx=TPL.marker.pageMM.map(m=>[clamp(m[0]/wmm,0,1)*W, clamp(m[1]/hmm,0,1)*H]);   // posisi harapan dari template (urut marker.order)
+  const mPx=Math.max(6, 6/wmm*W);                                                          // marker overlay ~6mm
+  const pts=detectMarkersCore(gray,W,H,expPx,mPx); if(!pts)return null;
+  const order=TPL.marker.order||['TL','TR','BL','BR']; const out={}; order.forEach((l,i)=>out[l]={x:pts[i].x/W,y:pts[i].y/H}); return out;
+}
+function autoDetect(){ if(!TPL||!IMG)return false; let det=null; try{det=detectMarkers();}catch(e){det=null;} if(!det)return false;
+  const order=(TPL.marker&&TPL.marker.order)||['TL','TR','BL','BR']; taps=order.map(l=>det[l]||{x:.5,y:.5}); RESULT=null; drawOverlay(); return true; }
+function redetect(){ if(autoDetect()){ autoDetected=true; updTapHelp(); } else { autoDetected=false; alert('Auto-deteksi marker gagal/tidak yakin → silakan ketuk 4 marker manual. (Pastikan foto lurus & terang, dan marker di pojok lembar.)'); } }
+
 function updTapHelp(){ const LN={TL:'kiri-atas (TL)',TR:'kanan-atas (TR)',BL:'kiri-bawah (BL)',BR:'kanan-bawah (BR)'};
   const order=(TPL&&TPL.marker&&TPL.marker.order)||['TL','TR','BL','BR']; const names=order.map(l=>LN[l]||l);
   const h=document.getElementById('tapHelp'); h.style.display='block';
-  if(taps.length<4) h.innerHTML=`👉 Ketuk <b>marker ${names[taps.length]}</b> pada foto (${taps.length}/4). Marker = kotak hitam pojok.`;
-  else h.innerHTML='✓ 4 marker terketuk. Geser titik bila kurang pas, lalu <b>Proses</b>.';
+  if(taps.length<4) h.innerHTML=`👉 Auto-deteksi gagal/manual: ketuk <b>marker ${names[taps.length]}</b> pada foto (${taps.length}/4). Marker = kotak hitam pojok.`;
+  else h.innerHTML=(autoDetected?'✓ <b>Marker terdeteksi otomatis.</b> ':'✓ 4 marker terketuk. ')+'Cek titik merah — geser bila meleset — lalu <b>Proses</b>.';
   document.getElementById('procBtn').disabled = taps.length<4;
 }
 function buildStage(){ const stage=document.getElementById('stage'); stage.innerHTML=''; if(!IMG)return;
   IMG.style.width='100%'; IMG.style.display='block'; stage.appendChild(IMG);
   const NS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(NS,'svg'); svg.id='ovSvg'; svg.setAttribute('viewBox',`0 0 ${IMGW} ${IMGH}`); stage.appendChild(svg);
-  svg.addEventListener('pointerdown',e=>{ const t=e.target.closest('.tap'); if(t){tapDrag=+t.dataset.i;e.preventDefault();return;} if(taps.length<4){ const n=toN(e,svg); taps.push(n); drawOverlay(); updTapHelp(); } });
+  svg.addEventListener('pointerdown',e=>{ const t=e.target.closest('.tap'); if(t){tapDrag=+t.dataset.i;e.preventDefault();return;} if(taps.length<4){ const n=toN(e,svg); taps.push(n); autoDetected=false; drawOverlay(); updTapHelp(); } });
   drawOverlay();
 }
 function drawOverlay(){ const svg=document.getElementById('ovSvg'); if(!svg)return; const R=Math.max(IMGW,IMGH);
@@ -190,7 +239,7 @@ function drawOverlay(){ const svg=document.getElementById('ovSvg'); if(!svg)retu
 function toN(e,svg){ const r=svg.getBoundingClientRect(); return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}; }
 window.addEventListener('pointermove',e=>{ if(tapDrag===null)return; const svg=document.getElementById('ovSvg'); if(!svg)return; taps[tapDrag]=toN(e,svg); drawOverlay(); e.preventDefault(); },{passive:false});
 window.addEventListener('pointerup',()=>{ tapDrag=null; });
-function resetTaps(){ taps=[]; RESULT=null; drawOverlay(); updTapHelp(); }
+function resetTaps(){ taps=[]; RESULT=null; autoDetected=false; drawOverlay(); updTapHelp(); }
 
 /* ---------- Homography ---------- */
 function solveHomography(src,dst){ const A=[],bv=[]; for(let i=0;i<4;i++){const x=src[i][0],y=src[i][1],u=dst[i][0],v=dst[i][1];
@@ -314,7 +363,7 @@ loadSheets(); renderList(); loadKeyFromApp(); renderKeyStatus();
 if('serviceWorker' in navigator && location.protocol==='https:' && !window.Capacitor){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
 
 /* expose untuk test */
-globalThis.__scan={solveHomography,applyH,otsu};
+globalThis.__scan={solveHomography,applyH,otsu,detectMarkersCore,otsu256};
 </script>
 </body>
 </html>
