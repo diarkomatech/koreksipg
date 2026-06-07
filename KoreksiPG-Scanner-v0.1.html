@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KoreksiPG — Scanner OMR v0.1</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-512.png">
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--border2:#21262d;--text:#e6edf3;--muted:#8b949e;
+    --accent:#58a6ff;--accent2:#1f6feb;--green:#3fb950;--green2:#238636;--yellow:#d29922;--red:#f85149;--radius:10px;
+    --mono:ui-monospace,Consolas,Menlo,monospace;}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px;line-height:1.5}
+  h1,h2,h3{margin:0 0 8px} .muted{color:var(--muted)} .mono{font-family:var(--mono)}
+  code{font-family:var(--mono);background:#161b22;padding:1px 6px;border-radius:5px;color:#79c0ff;font-size:13px}
+  .topbar{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20}
+  .brand{font-size:18px;font-weight:700} .brand .pill{font-family:var(--mono);font-size:11px;background:#1f6feb22;color:var(--accent);border:1px solid #1f6feb55;border-radius:999px;padding:2px 8px;margin-left:6px}
+  .wrap{max-width:1000px;margin:0 auto;padding:20px 16px 90px}
+  .steptabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .steptab{flex:1;min-width:140px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;font-weight:600}
+  .steptab .n{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:#21262d;font-size:13px;margin-right:6px}
+  .steptab.active{border-color:var(--accent);background:#0d1b2a;color:var(--accent)} .steptab.active .n{background:var(--accent);color:#fff}
+  .screen{display:none} .screen.active{display:block}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}@media(max-width:700px){.grid3{grid-template-columns:1fr}}
+  label.fl{display:block;font-size:13px;color:var(--muted);margin-bottom:5px;font-weight:600}
+  input,select{background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 11px;font-size:15px;width:100%}
+  .btn{display:inline-flex;align-items:center;gap:7px;background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:15px;font-weight:600;cursor:pointer;margin:0 7px 7px 0}
+  .btn:hover{border-color:#8b949e}.btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}.btn.green{background:var(--green2);border-color:var(--green2);color:#fff}.btn.big{font-size:17px;padding:14px 24px}.btn.sm{padding:5px 10px;font-size:13px;margin:0}.btn.ghost{background:transparent}.btn.danger{color:#ff7b72;border-color:#f8514955}
+  .note{background:#1c1408;border:1px solid #d2992255;border-radius:10px;padding:12px 14px;font-size:14px;color:#e3b341;margin-bottom:14px}.note b{color:#f0c674}
+  .ok{background:#0d2018;border-color:#2ea04355;color:#7ee787}.bad{background:#2d0d0d;border-color:#f8514955;color:#ff7b72}.info-blue{background:#0d1b2a;border-color:#1f6feb55;color:#79c0ff}
+  .stagewrap{position:relative;width:100%;max-width:620px;margin:0 auto;touch-action:none;user-select:none;background:#000;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .stagewrap img,.stagewrap canvas{display:block;width:100%}
+  .stagewrap svg{position:absolute;inset:0;width:100%;height:100%}
+  .good{color:var(--green)}.warn{color:var(--yellow)}.err{color:var(--red)}
+  table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--border2);padding:5px 7px;text-align:center}th{background:#161b22}
+  .qchip{display:inline-flex;align-items:center;gap:4px;margin:3px;padding:4px 8px;border-radius:7px;border:1px solid var(--border);font-family:var(--mono);font-size:13px;cursor:pointer}
+  .qchip.ok{border-color:#2ea04355}.qchip.flag{border-color:var(--red);background:#2d0d0d}
+  .qchip b{color:#fff}
+  .bubbtn{width:26px;height:26px;border-radius:50%;border:2px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;cursor:pointer;color:var(--muted);margin:1px}
+  .bubbtn.sel{background:var(--accent);border-color:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+  <div class="topbar"><div class="brand">KoreksiPG · Scanner OMR<span class="pill">v0.2</span></div><div style="flex:1"></div><button class="btn sm ghost" onclick="location.href='KoreksiPG-v1.0.html'">🏠 Beranda</button></div>
+  <div class="wrap">
+    <div class="steptabs">
+      <div class="steptab active" data-s="tpl" onclick="goS('tpl')"><span class="n">1</span>Template</div>
+      <div class="steptab" data-s="scan" onclick="goS('scan')"><span class="n">2</span>Scan Lembar</div>
+      <div class="steptab" data-s="list" onclick="goS('list')"><span class="n">3</span>Hasil &amp; Export</div>
+    </div>
+
+    <!-- TEMPLATE -->
+    <section class="screen active" data-scr="tpl">
+      <h2>1. Muat Template OMR</h2>
+      <p class="muted">Pakai file <code>.json</code> dari KoreksiPG (Mode Overlay → "Simpan template OMR").</p>
+      <div class="card">
+        <button class="btn primary" onclick="document.getElementById('tplFile').click()">📁 Pilih template .json</button>
+        <input id="tplFile" type="file" accept=".json" style="display:none" onchange="loadTpl(event)">
+        <div id="tplInfo" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- SCAN -->
+    <section class="screen" data-scr="scan">
+      <h2>2. Scan / Unggah Foto Lembar</h2>
+      <div id="scanGuard" class="note bad" style="display:none">⚠ Muat template dulu di langkah 1.</div>
+      <div class="card">
+        <button class="btn" onclick="document.getElementById('photoFile').click()">📁 Pilih foto lembar</button>
+        <input id="photoFile" type="file" accept="image/*" capture="environment" style="display:none" onchange="loadPhoto(event)">
+        <button class="btn" onclick="startCam()">📷 Pakai kamera</button>
+        <button class="btn ghost" id="snapBtn" style="display:none" onclick="snap()">📸 Ambil foto</button>
+        <span class="muted" style="font-size:13px">Kamera butuh HTTPS/localhost. File foto jalan di mana saja.</span>
+      </div>
+      <div id="tapHelp" class="note info-blue" style="display:none"></div>
+      <div class="card" style="padding:8px"><div id="stage" class="stagewrap"></div></div>
+      <div id="scanActions" style="display:none">
+        <button class="btn sm ghost" onclick="undoTap()">↶ Hapus titik terakhir</button>
+        <button class="btn sm ghost" onclick="resetTaps()">↺ Ulangi semua</button>
+        <button class="btn green big" id="procBtn" onclick="processSheet()" disabled>⚙️ Proses &amp; Baca Jawaban</button>
+      </div>
+    </section>
+
+    <!-- LIST / REVIEW -->
+    <section class="screen" data-scr="list">
+      <h2>3. Hasil Baca &amp; Review</h2>
+      <div id="reviewBox"></div>
+      <div class="card">
+        <h3>Daftar lembar terbaca (<span id="cnt">0</span>)</h3>
+        <div class="muted" style="font-size:13px;margin-bottom:8px">Export CSV ini lalu impor ke app utama (Koreksi → Input cepat / CSV) untuk dinilai &amp; dianalisis.</div>
+        <div style="overflow:auto;max-height:40vh;border:1px solid var(--border);border-radius:8px"><table id="listTable"></table></div>
+        <button class="btn green" style="margin-top:12px" onclick="exportCsv()">⬇️ Export CSV (untuk app utama)</button>
+        <button class="btn danger" onclick="clearList()">Kosongkan daftar</button>
+      </div>
+    </section>
+  </div>
+<script>
+const LETTERS=['A','B','C','D','E','F'];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+let TPL=null, IMG=null, IMGW=0, IMGH=0, taps=[], tapDrag=null, RESULT=null, SHEETS=[], camStream=null;
+
+function goS(s){ document.querySelectorAll('.steptab').forEach(t=>t.classList.toggle('active',t.dataset.s===s));
+  document.querySelectorAll('.screen').forEach(p=>p.classList.toggle('active',p.dataset.scr===s));
+  if(s==='scan'){ document.getElementById('scanGuard').style.display=TPL?'none':'block'; }
+  if(s==='list'){ renderList(); } window.scrollTo(0,0); }
+
+/* ---------- Template ---------- */
+function loadTpl(ev){ const f=ev.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=e=>{ try{ const t=JSON.parse(e.target.result);
+    if(!t||!Array.isArray(t.answers)||!t.answers.length||!t.answers.every(a=>'q'in a&&'opt'in a&&'u'in a&&'v'in a)||!t.marker||!Array.isArray(t.marker.order)||t.marker.order.length!==4)
+      throw new Error('Bukan template OVERLAY KoreksiPG. Buka app utama → Mode Overlay → "Simpan template OMR".');
+    if(!t.meta)t.meta={};
+    TPL=t; renderTplInfo(); }catch(err){ document.getElementById('tplInfo').innerHTML='<div class="note bad">Gagal: '+esc(err.message)+'</div>'; } };
+  r.readAsText(f); ev.target.value=''; }
+function renderTplInfo(){
+  const t=TPL, qn=new Set(t.answers.map(a=>a.q)).size, opts=t.config?t.config.options:[...new Set(t.answers.map(a=>a.opt))];
+  // cek marker pojok
+  const warns=[]; const pm=t.marker.pageMM, W=t.meta.wmm||215, H=t.meta.hmm||330;
+  if(pm){ const corners=[[0,0],[W,0],[0,H],[W,H]]; pm.forEach((m,i)=>{ const d=Math.hypot(m[0]-corners[i][0],m[1]-corners[i][1]); if(d>W*0.25) warns.push(`Marker ${t.marker.order[i]} jauh dari pojok (${m[0].toFixed(0)},${m[1].toFixed(0)}mm) — scan bisa kurang akurat.`); }); }
+  const us=t.answers.map(a=>a.u); const vs=t.answers.map(a=>a.v);
+  document.getElementById('tplInfo').innerHTML=`<div class="note ok">✓ Template dimuat.</div>
+    <table><tr><th>Kertas</th><th>Soal</th><th>Opsi</th><th>Bubble</th><th>Marker</th></tr>
+    <tr><td>${esc(t.meta.paper||'?')} ${W}×${H}mm</td><td>${qn}</td><td>${(opts||[]).join('')}</td><td>${t.answers.length}</td><td>${(t.marker.order||[]).join(',')}</td></tr></table>
+    ${warns.length?'<div class="note" style="margin-top:10px"><b>Catatan kalibrasi:</b><br>'+warns.map(esc).join('<br>')+'<br><i>Tetap bisa discan asalkan kamu ketuk 4 marker yang sama di foto.</i></div>':''}`;
+  document.getElementById('scanGuard').style.display='none';
+}
+
+/* ---------- Photo ---------- */
+function loadPhoto(ev){ const f=ev.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=e=>setImage(e.target.result); r.readAsDataURL(f); ev.target.value=''; stopCam(); }
+function setImage(src){ const im=new Image(); im.onload=()=>{ // downscale ke maxDim 1600
+    const maxD=1600; let w=im.naturalWidth,h=im.naturalHeight; const sc=Math.min(1,maxD/Math.max(w,h)); w=Math.round(w*sc); h=Math.round(h*sc);
+    const c=document.createElement('canvas'); c.width=w;c.height=h; c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,w,h);
+    IMG=c; IMGW=w; IMGH=h; taps=[]; RESULT=null; buildStage(); document.getElementById('scanActions').style.display='block'; updTapHelp();
+  }; im.src=src; }
+async function startCam(){ try{ stopCam(); camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}}});
+    const v=document.createElement('video'); v.autoplay=true;v.playsInline=true;v.srcObject=camStream; v.style.width='100%';
+    document.getElementById('stage').innerHTML=''; document.getElementById('stage').appendChild(v); window._vid=v; document.getElementById('snapBtn').style.display='inline-flex';
+  }catch(err){ alert('Kamera gagal: '+err.message+'\\nGunakan "Pilih foto" atau jalankan via localhost/HTTPS.'); } }
+function snap(){ const v=window._vid; if(!v)return; const c=document.createElement('canvas'); c.width=v.videoWidth;c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0); setImage(c.toDataURL('image/jpeg',0.92)); document.getElementById('snapBtn').style.display='none'; stopCam(); }
+function stopCam(){ if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;} }
+
+function updTapHelp(){ const LN={TL:'kiri-atas (TL)',TR:'kanan-atas (TR)',BL:'kiri-bawah (BL)',BR:'kanan-bawah (BR)'};
+  const order=(TPL&&TPL.marker&&TPL.marker.order)||['TL','TR','BL','BR']; const names=order.map(l=>LN[l]||l);
+  const h=document.getElementById('tapHelp'); h.style.display='block';
+  if(taps.length<4) h.innerHTML=`👉 Ketuk <b>marker ${names[taps.length]}</b> pada foto (${taps.length}/4). Marker = kotak hitam pojok.`;
+  else h.innerHTML='✓ 4 marker terketuk. Geser titik bila kurang pas, lalu <b>Proses</b>.';
+  document.getElementById('procBtn').disabled = taps.length<4;
+}
+function buildStage(){ const stage=document.getElementById('stage'); stage.innerHTML=''; if(!IMG)return;
+  IMG.style.width='100%'; IMG.style.display='block'; stage.appendChild(IMG);
+  const NS='http://www.w3.org/2000/svg'; const svg=document.createElementNS(NS,'svg'); svg.id='ovSvg'; svg.setAttribute('viewBox',`0 0 ${IMGW} ${IMGH}`); stage.appendChild(svg);
+  svg.addEventListener('pointerdown',e=>{ const t=e.target.closest('.tap'); if(t){tapDrag=+t.dataset.i;e.preventDefault();return;} if(taps.length<4){ const n=toN(e,svg); taps.push(n); drawOverlay(); updTapHelp(); } });
+  drawOverlay();
+}
+function drawOverlay(){ const svg=document.getElementById('ovSvg'); if(!svg)return; const R=Math.max(IMGW,IMGH);
+  const tapDots=taps.map((p,i)=>`<circle class="tap" data-i="${i}" cx="${(p.x*IMGW).toFixed(1)}" cy="${(p.y*IMGH).toFixed(1)}" r="${R*0.012}" fill="#f85149" fill-opacity="0.5" stroke="#f85149" stroke-width="2" style="cursor:grab"/><text x="${(p.x*IMGW).toFixed(1)}" y="${(p.y*IMGH-R*0.018).toFixed(1)}" fill="#f85149" font-size="${R*0.025}" text-anchor="middle" font-weight="bold">${i+1}</text>`).join('');
+  svg.innerHTML=(RESULT?RESULT.overlay:'')+tapDots;
+}
+function toN(e,svg){ const r=svg.getBoundingClientRect(); return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}; }
+window.addEventListener('pointermove',e=>{ if(tapDrag===null)return; const svg=document.getElementById('ovSvg'); if(!svg)return; taps[tapDrag]=toN(e,svg); drawOverlay(); e.preventDefault(); },{passive:false});
+window.addEventListener('pointerup',()=>{ tapDrag=null; });
+function resetTaps(){ taps=[]; RESULT=null; drawOverlay(); updTapHelp(); }
+
+/* ---------- Homography ---------- */
+function solveHomography(src,dst){ const A=[],bv=[]; for(let i=0;i<4;i++){const x=src[i][0],y=src[i][1],u=dst[i][0],v=dst[i][1];
+  A.push([x,y,1,0,0,0,-u*x,-u*y]); bv.push(u); A.push([0,0,0,x,y,1,-v*x,-v*y]); bv.push(v);} const h=gauss(A,bv); return [h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1]; }
+function applyH(H,p){ const x=p[0],y=p[1],d=H[6]*x+H[7]*y+H[8]; return [(H[0]*x+H[1]*y+H[2])/d,(H[3]*x+H[4]*y+H[5])/d]; }
+function gauss(A,b){ const n=b.length,M=A.map((r,i)=>r.concat([b[i]]));
+  for(let c=0;c<n;c++){ let p=c; for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r; const t=M[c];M[c]=M[p];M[p]=t; const pv=M[c][c]||1e-12;
+    for(let r=0;r<n;r++){ if(r===c)continue; const f=M[r][c]/pv; for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]; } }
+  return M.map((r,i)=>r[n]/(r[i]||1e-12)); }
+
+/* ---------- Otsu ---------- */
+function otsu(vals){ const B=64,hist=new Array(B).fill(0); vals.forEach(v=>{hist[clamp(Math.floor(v*B),0,B-1)]++;}); const tot=vals.length;
+  let sum=0; for(let i=0;i<B;i++)sum+=i*hist[i]; let sumB=0,wB=0,max=-1,bMB=0,bMF=0;
+  for(let i=0;i<B;i++){ wB+=hist[i]; if(!wB)continue; const wF=tot-wB; if(!wF)break; sumB+=i*hist[i]; const mB=sumB/wB,mF=(sum-sumB)/wF; const between=wB*wF*(mB-mF)*(mB-mF); if(between>max){max=between;bMB=mB;bMF=mF;} }
+  return clamp(((bMB+bMF)/2)/B,0.05,0.95); }  // titik tengah rata-rata kelas (stabil di gap, bukan tepi plateau)
+
+/* ---------- Process ---------- */
+function grayMeanROI(data,cx,cy,r){ // mean grayscale 0..255 dalam lingkaran, dari buffer penuh
+  const x0=clamp(Math.round(cx-r),0,IMGW-1),y0=clamp(Math.round(cy-r),0,IMGH-1),x1=clamp(Math.round(cx+r),0,IMGW-1),y1=clamp(Math.round(cy+r),0,IMGH-1);
+  if(x1<=x0||y1<=y0)return 255; let s=0,n=0; const r2=r*r;
+  for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){ if((xx-cx)*(xx-cx)+(yy-cy)*(yy-cy)>r2)continue; const idx=(yy*IMGW+xx)*4; s+=(data[idx]*0.299+data[idx+1]*0.587+data[idx+2]*0.114); n++; }
+  return n? s/n : 255; }
+function processSheet(){
+  if(!TPL||taps.length<4||!IMG){return;}
+  const ctx=IMG.getContext('2d',{willReadFrequently:true});
+  const data=ctx.getImageData(0,0,IMGW,IMGH).data;  // 1x read-back (bukan per-bubble)
+  // basis unit IKUT marker.order template (bukan hardcode)
+  const CANON={TL:[0,0],TR:[1,0],BL:[0,1],BR:[1,1]};
+  const order=(TPL.marker&&TPL.marker.order)||['TL','TR','BL','BR'];
+  const unit=order.map(l=>CANON[l]||[0,0]); const dstPx=taps.map(p=>[p.x*IMGW,p.y*IMGH]);
+  const H=solveHomography(unit,dstPx); // unit(u,v) -> pixel
+  const byQ={}; TPL.answers.forEach(a=>{ const px=applyH(H,[a.u,a.v]); (byQ[a.q]=byQ[a.q]||[]).push({opt:a.opt,x:px[0],y:px[1]}); });
+  const allDark=[]; const samples={}; const edgeFlag={};
+  for(const q in byQ){ const arr=byQ[q];
+    if(arr.every(b=>b.x<0||b.x>=IMGW||b.y<0||b.y>=IMGH)) continue;   // seluruh bubble soal ini di luar foto → soal tak terbaca
+    let pitch=null; // pitch = median jarak tetangga-terdekat (tahan urutan JSON)
+    if(arr.length>1){ const ds=arr.map((b,i)=>{let mn=Infinity;arr.forEach((c,j)=>{if(i!==j){const d=Math.hypot(b.x-c.x,b.y-c.y);if(d<mn)mn=d;}});return mn;}); ds.sort((a,b)=>a-b); pitch=ds[Math.floor(ds.length/2)]; }
+    const r=Math.max(3,(pitch||IMGW*0.02)*0.34); let edge=false;
+    samples[q]=arr.map(b=>{ if(b.x<r||b.y<r||b.x>IMGW-r||b.y>IMGH-r)edge=true; const m=grayMeanROI(data,b.x,b.y,r); const dark=1-m/255; allDark.push(dark); return {opt:b.opt,x:b.x,y:b.y,r,dark}; });
+    edgeFlag[q]=edge;
+  }
+  const T=Math.max(otsu(allDark),0.12); const hi=T+0.06, lo=T-0.02;  // lantai 0.12 cegah outline kosong dianggap terisi
+  const answers={}, flags={}, fills={};
+  Object.keys(samples).map(Number).sort((a,b)=>a-b).forEach(q=>{
+    const sa=samples[q].slice().sort((a,b)=>b.dark-a.dark); const top=sa[0],second=sa[1]||{dark:0};
+    const strong=samples[q].filter(b=>b.dark>hi).length;
+    let pick='',st='OK';
+    if(top.dark<=lo){ pick=''; st='KOSONG'; }
+    else if(top.dark<=T){ pick=top.opt; st='RAGU'; }                                  // tipis (lo..T)
+    else if(strong>=2 && second.dark>=0.6*top.dark){ pick=top.opt; st='GANDA'; }       // dua arsiran kuat & sebanding
+    else { pick=top.opt; st=(top.dark<hi||top.dark-second.dark<0.08)?'RAGU':'OK'; }
+    if(edgeFlag[q] && st==='OK') st='RAGU';                                            // ROI nyerempet tepi foto
+    answers[q]=pick; flags[q]=st; fills[q]=samples[q];
+  });
+  let ov=''; Object.keys(samples).forEach(q=>{ samples[q].forEach(b=>{ const sel=answers[q]===b.opt; const col=sel?(flags[q]==='OK'?'#3fb950':'#d29922'):(b.dark>T?'#f85149':'#8b949e');
+    ov+=`<circle cx="${b.x.toFixed(1)}" cy="${b.y.toFixed(1)}" r="${b.r.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${sel?3:1.5}"/>`; }); });
+  RESULT={answers,flags,fills,T,H,total:new Set(TPL.answers.map(a=>a.q)).size,meta:{name:'',id:'',paket:'A'}}; RESULT.overlay=ov; drawOverlay();
+  goS('list');
+}
+
+/* ---------- Review ---------- */
+function renderReview(){
+  const box=document.getElementById('reviewBox'); if(!RESULT){box.innerHTML='<div class="note">Belum ada hasil. Scan dulu di langkah 2.</div>';return;}
+  const qs=Object.keys(RESULT.answers).map(Number).sort((a,b)=>a-b); const opts=(TPL.config&&TPL.config.options)||[...new Set(TPL.answers.map(a=>a.opt))];
+  const flagged=qs.filter(q=>RESULT.flags[q]!=='OK');
+  const total=RESULT.total||qs.length; const short=qs.length<total;
+  let chips=qs.map(q=>{const st=RESULT.flags[q],ans=RESULT.answers[q]||'-'; const fl=st!=='OK'; return `<span class="qchip ${fl?'flag':'ok'}" onclick="editQ(${q})">${q}.<b>${ans}</b>${st!=='OK'?' <span class="warn">'+st+'</span>':''}</span>`;}).join('');
+  box.innerHTML=`<div class="card">
+    <div class="note ${short?'bad':'ok'}" style="margin-bottom:6px">Terbaca <b>${qs.length}/${total}</b> soal.${short?' ⚠ Sebagian soal tak terbaca — periksa foto/marker.':''}</div>
+    <div class="note ${flagged.length?'':'ok'}">${flagged.length? '⚠ <b>'+flagged.length+' soal perlu dicek</b> (kosong/ganda/ragu) — klik untuk perbaiki. Ambang Otsu='+RESULT.T.toFixed(2) : '✓ Semua terbaca jelas. Tetap cek sekilas, ya.'}</div>
+    <div class="grid3">
+      <div><label class="fl">Nama</label><input id="rv_name" value="${esc(RESULT.meta.name||'')}" oninput="RESULT.meta.name=this.value"></div>
+      <div><label class="fl">No. Peserta</label><input id="rv_id" value="${esc(RESULT.meta.id||'')}" oninput="RESULT.meta.id=this.value"></div>
+      <div><label class="fl">Paket</label><input id="rv_paket" value="${esc(RESULT.meta.paket||'A')}" oninput="RESULT.meta.paket=this.value"></div>
+    </div>
+    <div style="margin:10px 0">${chips}</div>
+    <div id="qedit"></div>
+    <div class="mono" style="font-size:13px;word-break:break-all;margin-top:8px">Jawaban: <b>${qs.map(q=>RESULT.answers[q]||'-').join('')}</b></div>
+    <button class="btn green" style="margin-top:12px" onclick="saveSheet()">✅ Simpan ke daftar</button>
+    <button class="btn ghost" onclick="goS('scan')">＋ Scan lembar lain</button>
+  </div>`;
+}
+function editQ(q){ const opts=(TPL.config&&TPL.config.options)||[...new Set(TPL.answers.map(a=>a.opt))]; const cur=RESULT.answers[q]||'';
+  const bub=opts.map(o=>`<span class="bubbtn ${cur===o?'sel':''}" onclick="setQ(${q},'${o}')">${o}</span>`).join('')+`<span class="bubbtn ${cur===''?'sel':''}" onclick="setQ(${q},'')">–</span>`;
+  document.getElementById('qedit').innerHTML=`<div class="card" style="background:#0d1117"><b>Soal ${q}</b> — pilih jawaban benar: ${bub} <span class="muted" style="font-size:12px">(gelap: ${(RESULT.fills[q]||[]).map(b=>b.opt+':'+(b.dark*100).toFixed(0)+'%').join(' ')})</span></div>`; }
+function setQ(q,o){ RESULT.answers[q]=o; RESULT.flags[q]='OK'; renderReview(); editQ(q); }
+
+function saveSheet(){ if(!RESULT)return; const qs=Object.keys(RESULT.answers).map(Number).sort((a,b)=>a-b);
+  SHEETS.push({name:RESULT.meta.name||'',id:RESULT.meta.id||'',paket:(RESULT.meta.paket||'A').toUpperCase(),answers:qs.map(q=>RESULT.answers[q]||'-').join('')});
+  saveSheets(); RESULT=null; taps=[]; IMG=null;
+  document.getElementById('stage').innerHTML=''; document.getElementById('scanActions').style.display='none'; document.getElementById('tapHelp').style.display='none';
+  renderList(); alert('Tersimpan. Total: '+SHEETS.length+' lembar.'); goS('scan'); }
+
+/* ---------- List / Export ---------- */
+function renderList(){ document.getElementById('cnt').textContent=SHEETS.length; const t=document.getElementById('listTable');
+  if(document.querySelector('.screen[data-scr="list"]').classList.contains('active') && RESULT) renderReview();
+  let h='<thead><tr><th>#</th><th>Nama</th><th>No.Peserta</th><th>Paket</th><th>Jawaban</th><th></th></tr></thead><tbody>';
+  SHEETS.forEach((s,i)=>{h+=`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.id)}</td><td>${esc(s.paket)}</td><td class="mono" style="word-break:break-all">${esc(s.answers)}</td><td><button class="btn sm danger" onclick="delSheet(${i})">×</button></td></tr>`;});
+  h+='</tbody>'; t.innerHTML=h;
+}
+function delSheet(i){ SHEETS.splice(i,1); saveSheets(); renderList(); }
+function clearList(){ if(SHEETS.length&&!confirm('Kosongkan daftar?'))return; SHEETS=[]; saveSheets(); renderList(); }
+function loadSheets(){ try{const s=localStorage.getItem('koreksipg_scan'); if(s)SHEETS=JSON.parse(s)||[];}catch(e){} }
+function saveSheets(){ try{localStorage.setItem('koreksipg_scan',JSON.stringify(SHEETS));}catch(e){} }
+function undoTap(){ if(taps.length){taps.pop(); RESULT=null; drawOverlay(); updTapHelp();} }
+function exportCsv(){ if(!SHEETS.length){alert('Belum ada lembar.');return;} const rows=[['nama','no_peserta','paket','jawaban']];
+  SHEETS.forEach(s=>rows.push([s.name,s.id,s.paket,s.answers]));
+  const csv='﻿'+rows.map(r=>r.map(v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v).join(',')).join('\n');
+  const b=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='KoreksiPG-scan.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+
+window.addEventListener('beforeunload',e=>{ if(SHEETS.length){ e.preventDefault(); e.returnValue=''; } });
+loadSheets(); renderList();
+if('serviceWorker' in navigator && location.protocol==='https:' && !window.Capacitor){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+
+/* expose untuk test */
+globalThis.__scan={solveHomography,applyH,otsu};
+</script>
+</body>
+</html>
